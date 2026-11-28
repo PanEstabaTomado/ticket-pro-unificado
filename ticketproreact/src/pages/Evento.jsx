@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
-import { eventos } from '../data/Eventos'
+import { fetchEventoPorId } from '../data/Eventos'
 import { useCarrito } from '../context/CarritoContext'
 import ResenasEvento from '../components/ResenasEvento'
 import { eventoFinalizado } from '../utils/Fechas'
@@ -12,12 +12,42 @@ function Evento() {
   const { id } = useParams()
   const { agregar } = useCarrito()
   const sesion = useSesion()
+  const [evento, setEvento] = useState(null)
+  const [cargando, setCargando] = useState(true)
   const [mostrarAviso, setMostrarAviso] = useState(false)
   const [mensaje, setMensaje] = useState({ texto: '', tipo: '' })
   const [cantidad, setCantidad] = useState(0)
   const [seccionId, setSeccionId] = useState(null)
-  // 2. Buscar el evento cuyo id coincida con el de la dirección
-  const evento = eventos.find((e) => e.id === id)
+
+  // 2. Obtener el evento desde el backend por ID
+  useEffect(() => {
+    let activo = true
+    setCargando(true)
+    fetchEventoPorId(id)
+      .then((data) => {
+        if (activo && data) {
+          setEvento(data)
+        }
+      })
+      .catch(() => {
+        if (activo) {
+          setEvento(null)
+        }
+      })
+      .finally(() => {
+        if (activo) {
+          setCargando(false)
+        }
+      })
+
+    return () => {
+      activo = false
+    }
+  }, [id])
+
+  if (cargando) {
+    return <p>Cargando evento...</p>
+  }
 
   // 3. Si no existe, se muestra un mensaje y se detiene aquí
   if (!evento) {
@@ -55,6 +85,7 @@ function Evento() {
 
     agregar({
       idEvento: evento.id,
+      idSeccion: seccion.id,
       tituloEvento: evento.titulo,
       nombreSeccion: seccion.nombre,
       precioUnitario: seccion.precioSeccion,

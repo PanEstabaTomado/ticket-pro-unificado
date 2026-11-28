@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import '@testing-library/jest-dom/vitest'
+import '@testing-library/jest-dom/vitest';
 import Evento from '../pages/Evento';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useCarrito } from '../context/CarritoContext';
@@ -16,7 +16,28 @@ vi.mock('../context/CarritoContext', () => ({
   useCarrito: vi.fn(),
 }));
 
-// 3. Mock de la data estática para controlar exactamente qué renderiza
+// 3. Mock de la data y la función fetchEventoPorId
+const eventoMock = {
+  id: '1',
+  titulo: 'Festival de Prueba',
+  tipo: 'Música',
+  fecha: '2026-11-20',
+  hora: '18:00',
+  lugar: "Parque O'Higgins",
+  direccion: 'Santiago',
+  precio: 'Desde $20.000',
+  categoria: 'Festival',
+  duracion: '5 horas',
+  edadMinima: 'Todas las edades',
+  estado: 'Disponible',
+  organizador: 'Productora Test',
+  descripcion: 'Un evento increíble',
+  secciones: [
+    { id: 'sec-1', nombre: 'General', precioSeccion: 20000, capacidad: 500 },
+    { id: 'sec-2', nombre: 'VIP', precioSeccion: 50000, capacidad: 100 },
+  ],
+};
+
 vi.mock('../data/Eventos', () => ({
   eventos: [
     {
@@ -25,7 +46,7 @@ vi.mock('../data/Eventos', () => ({
       tipo: 'Música',
       fecha: '2026-11-20',
       hora: '18:00',
-      lugar: 'Parque O\'Higgins',
+      lugar: "Parque O'Higgins",
       direccion: 'Santiago',
       precio: 'Desde $20.000',
       categoria: 'Festival',
@@ -36,10 +57,15 @@ vi.mock('../data/Eventos', () => ({
       descripcion: 'Un evento increíble',
       secciones: [
         { id: 'sec-1', nombre: 'General', precioSeccion: 20000, capacidad: 500 },
-        { id: 'sec-2', nombre: 'VIP', precioSeccion: 50000, capacidad: 100 }
-      ]
-    }
-  ]
+        { id: 'sec-2', nombre: 'VIP', precioSeccion: 50000, capacidad: 100 },
+      ],
+    },
+  ],
+  fetchEventoPorId: vi.fn((id) =>
+    String(id) === '1'
+      ? Promise.resolve(eventoMock)
+      : Promise.reject(new Error('Evento no encontrado'))
+  ),
 }));
 
 describe('Componente Evento', () => {
@@ -50,59 +76,59 @@ describe('Componente Evento', () => {
     vi.clearAllMocks();
     localStorage.clear();
     sessionStorage.clear();
-    window.alert = vi.fn(); // Evita que los alert bloqueen los tests
+    window.alert = vi.fn();
     useNavigate.mockReturnValue(mockNavigate);
     useCarrito.mockReturnValue({ agregar: mockAgregar });
   });
 
-  test('muestra "Evento no encontrado" si el id no coincide', () => {
-    useParams.mockReturnValue({ id: '999' }); // ID inexistente
-
-    render(<Evento />);
-    
-    expect(screen.getByText('Evento no encontrado')).toBeInTheDocument();
-  });
-
-  test('renderiza la información del evento correctamente', () => {
-    useParams.mockReturnValue({ id: '1' }); // ID existente en el mock
+  test('muestra "Evento no encontrado" si el id no coincide', async () => {
+    useParams.mockReturnValue({ id: '999' });
 
     render(<Evento />);
 
-    expect(screen.getByText('Festival de Prueba')).toBeInTheDocument();
-    expect(screen.getByText('Parque O\'Higgins')).toBeInTheDocument();
+    expect(await screen.findByText('Evento no encontrado')).toBeInTheDocument();
   });
 
-  test('sin sesión, al intentar comprar muestra la tarjeta de aviso y no agrega al carrito', () => {
+  test('renderiza la información del evento correctamente', async () => {
+    useParams.mockReturnValue({ id: '1' });
+
+    render(<Evento />);
+
+    expect(await screen.findByText('Festival de Prueba')).toBeInTheDocument();
+    expect(screen.getByText("Parque O'Higgins")).toBeInTheDocument();
+  });
+
+  test('sin sesión, al intentar comprar muestra la tarjeta de aviso y no agrega al carrito', async () => {
     useParams.mockReturnValue({ id: '1' });
     render(<Evento />);
 
-    fireEvent.click(screen.getByText('+'));
+    fireEvent.click(await screen.findByText('+'));
     fireEvent.click(screen.getByText('Añadir al Carrito'));
 
     expect(screen.getByText('No puede comprar productos en TicketPro')).toBeInTheDocument();
     expect(mockAgregar).not.toHaveBeenCalled();
   });
 
-  test('con sesión y 0 entradas muestra error en pantalla (sin alert)', () => {
+  test('con sesión y 0 entradas muestra error en pantalla (sin alert)', async () => {
     localStorage.setItem('sesion_activa', JSON.stringify({ nombre: 'Juan', correo: 'juan@gmail.com' }));
     useParams.mockReturnValue({ id: '1' });
     render(<Evento />);
 
-    fireEvent.click(screen.getByText('Añadir al Carrito'));
+    fireEvent.click(await screen.findByText('Añadir al Carrito'));
 
     expect(screen.getByText('Debes seleccionar al menos 1 entrada.')).toBeInTheDocument();
     expect(window.alert).not.toHaveBeenCalled();
     expect(mockAgregar).not.toHaveBeenCalled();
   });
 
-  test('con sesión agrega las entradas al carrito', () => {
+  test('con sesión agrega las entradas al carrito', async () => {
     localStorage.setItem('sesion_activa', JSON.stringify({ nombre: 'Juan', correo: 'juan@gmail.com' }));
     useParams.mockReturnValue({ id: '1' });
     render(<Evento />);
 
-    fireEvent.click(screen.getByText('+'));
+    fireEvent.click(await screen.findByText('+'));
     fireEvent.click(screen.getByText('Añadir al Carrito'));
 
     expect(mockAgregar).toHaveBeenCalledTimes(1);
   });
-})
+});
