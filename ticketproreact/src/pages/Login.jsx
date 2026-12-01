@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { obtenerUsuarios, validarCredenciales } from '../utils/Usuarios'
+import { iniciarSesion } from '../utils/Api'
 import { notificarCambioSesion } from '../utils/Sesion'
 
 function Login() {
@@ -15,10 +15,8 @@ function Login() {
   const [mensaje, setMensaje] = useState({ texto: '', tipo: '' })
   const [sesion, setSesion] = useState(null)   // null = nadie ha iniciado sesión
 
-  // Equivale a un DOMContentLoaded: Se ejecutara una sola vez al cargar la página
+  // Equivale a un DOMContentLoaded, por lo qué se ejecutara una sola vez al cargar la página
   useEffect(() => {
-    obtenerUsuarios()   // Garantizara que MAGAQ exista para probar cualquier cosa.
-
     const correoGuardado = localStorage.getItem('sesion_correo_recordado')
     if (correoGuardado) {
       setCorreo(correoGuardado)
@@ -37,44 +35,43 @@ function Login() {
     }
   }, [])
 
-  const ingresar = () => {
-    const nombreLimpio = correo.trim()
+  const ingresar = async () => {
+    const correoLimpio = correo.trim()
 
-    if (!nombreLimpio || !contraseña) {
+    if (!correoLimpio || !contraseña) {
       setMensaje({ texto: 'Por favor complete ambos campos.', tipo: 'error' })
       return
     }
 
-    const usuario = validarCredenciales(nombreLimpio, contraseña)
+    try {
+      const { accessToken, refreshToken, usuario } = await iniciarSesion(correoLimpio, contraseña)
 
-    if (!usuario) {
-      setMensaje({ texto: 'Usuario o contraseña incorrectos.', tipo: 'error' })
-      return
+      if (usuario.esMenorDeEdad) {
+        setMensaje({ texto: 'Usuarios menores de edad no pueden usar los servicios de esta página.', tipo: 'error' })
+        return
+      }
+
+      setMensaje({ texto: 'Inicio de sesión exitoso.', tipo: 'ok' })
+
+      const datosSesion = { nombre: usuario.nombre, correo: usuario.correo, accessToken, refreshToken }
+      const datosTexto = JSON.stringify(datosSesion)
+
+      // Con "Recordar" la sesión sobrevive al cerrar el navegador (localStorage);
+      // sin él, solo dura mientras la pestaña esté abierta (sessionStorage).
+      if (recordarme) {
+        localStorage.setItem('sesion_activa', datosTexto)
+        localStorage.setItem('sesion_correo_recordado', usuario.correo)
+        sessionStorage.removeItem('sesion_activa')
+      } else {
+        sessionStorage.setItem('sesion_activa', datosTexto)
+        localStorage.removeItem('sesion_activa')
+        localStorage.removeItem('sesion_correo_recordado')
+      }
+
+      setTimeout(() => setSesion(datosSesion), 600)
+    } catch (e) {
+      setMensaje({ texto: e.message, tipo: 'error' })
     }
-
-    if (usuario.esMenorDeEdad) {
-      setMensaje({ texto: 'Usuarios menores de edad no pueden usar los servicios de esta página.', tipo: 'error' })
-      return
-    }
-
-    setMensaje({ texto: 'Inicio de sesión exitoso.', tipo: 'ok' })
-
-    const datosSesion = { nombre: usuario.nombre, correo: usuario.correo }
-    const datosTexto = JSON.stringify(datosSesion)
-
-    // Con "Recordar" la sesión sobrevive al cerrar el navegador (localStorage);
-    // sin él, solo dura mientras la pestaña esté abierta (sessionStorage).
-    if (recordarme) {
-      localStorage.setItem('sesion_activa', datosTexto)
-      localStorage.setItem('sesion_correo_recordado', usuario.correo)
-      sessionStorage.removeItem('sesion_activa')
-    } else {
-      sessionStorage.setItem('sesion_activa', datosTexto)
-      localStorage.removeItem('sesion_activa')
-      localStorage.removeItem('sesion_correo_recordado')
-    }
-
-    setTimeout(() => setSesion(datosSesion), 600)
   }
 
   const cerrarSesion = () => {

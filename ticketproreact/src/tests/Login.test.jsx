@@ -3,7 +3,7 @@ import '@testing-library/jest-dom'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
 import Login from '../pages/Login'
-import { obtenerUsuarios, validarCredenciales } from '../utils/Usuarios'
+import { iniciarSesion } from '../utils/Api'
 
 // 1. Mock de react-router-dom para Vitest
 const mockNavigate = vi.fn()
@@ -15,11 +15,13 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-// 2. Mock de las utilidades de usuario
-vi.mock('../utils/Usuarios', () => ({
-  obtenerUsuarios: vi.fn(),
-  validarCredenciales: vi.fn(),
+// 2. Mock de la API (así los tests no necesitan el backend encendido)
+vi.mock('../utils/Api', () => ({
+  iniciarSesion: vi.fn(),
 }))
+
+// Respuesta típica del backend al iniciar sesión
+const respuestaLogin = (usuario) => ({ accessToken: 'acc-123', refreshToken: 'ref-456', usuario })
 
 // 3. Mock de localStorage y sessionStorage adaptado a Vitest
 const mockStorage = () => {
@@ -70,43 +72,55 @@ describe('Componente Login', () => {
     expect(screen.getByText('Por favor complete ambos campos.')).toBeInTheDocument()
   })
 
-  it('muestra error con credenciales incorrectas', () => {
-    validarCredenciales.mockReturnValue(null) // Simulamos que no encuentra el usuario
+  // Escribe correo y contraseña y pulsa "Ingresar Datos". Es async porque ahora se espera al backend.
+  const ingresarDatos = async (correo, contraseña) => {
+    fireEvent.change(screen.getByPlaceholderText('Correo electrónico.'), { target: { value: correo } })
+    fireEvent.change(screen.getByPlaceholderText('Escriba su contraseña.'), { target: { value: contraseña } })
+    await act(async () => {
+      fireEvent.click(screen.getByText('Ingresar Datos'))
+    })
+  }
+
+  it('muestra el error que devuelve el backend con credenciales incorrectas', async () => {
+    iniciarSesion.mockRejectedValue(new Error('Correo o contraseña incorrectos.'))
     renderConRouter()
 
-    fireEvent.change(screen.getByPlaceholderText('Correo electrónico.'), { target: { value: 'test@gmail.com' } })
-    fireEvent.change(screen.getByPlaceholderText('Escriba su contraseña.'), { target: { value: '12345678' } })
-    fireEvent.click(screen.getByText('Ingresar Datos'))
+    await ingresarDatos('test@gmail.com', '12345678')
 
-    expect(validarCredenciales).toHaveBeenCalledWith('test@gmail.com', '12345678')
-    expect(screen.getByText('Usuario o contraseña incorrectos.')).toBeInTheDocument()
+    expect(iniciarSesion).toHaveBeenCalledWith('test@gmail.com', '12345678')
+    expect(screen.getByText('Correo o contraseña incorrectos.')).toBeInTheDocument()
   })
 
-  it('muestra error en pantalla si el usuario es menor de edad', () => {
-    validarCredenciales.mockReturnValue({ correo: 'menor@gmail.com', esMenorDeEdad: true })
+  it('muestra un error si no se puede conectar con el servidor', async () => {
+    iniciarSesion.mockRejectedValue(new Error('No se pudo conectar con el servidor.'))
     renderConRouter()
 
-    fireEvent.change(screen.getByPlaceholderText('Correo electrónico.'), { target: { value: 'menor@gmail.com' } })
-    fireEvent.change(screen.getByPlaceholderText('Escriba su contraseña.'), { target: { value: '12345678' } })
-    fireEvent.click(screen.getByText('Ingresar Datos'))
+    await ingresarDatos('test@gmail.com', '12345678')
+
+    expect(screen.getByText('No se pudo conectar con el servidor.')).toBeInTheDocument()
+  })
+
+  it('muestra error en pantalla si el usuario es menor de edad', async () => {
+    iniciarSesion.mockResolvedValue(respuestaLogin({ id: 2, nombre: 'Pedro', correo: 'menor@gmail.com', esMenorDeEdad: true }))
+    renderConRouter()
+
+    await ingresarDatos('menor@gmail.com', '12345678')
 
     expect(screen.getByText('Usuarios menores de edad no pueden usar los servicios de esta página.')).toBeInTheDocument()
     expect(window.alert).not.toHaveBeenCalled()
+    expect(window.sessionStorage.setItem).not.toHaveBeenCalled()
   })
 
-  it('inicio de sesión exitoso sin "recordarme" (usa sessionStorage)', () => {
-    validarCredenciales.mockReturnValue({ nombre: 'Juan', correo: 'juan@gmail.com', esMenorDeEdad: false })
+  it('inicio de sesión exitoso sin "recordarme" (usa sessionStorage y guarda los tokens)', async () => {
+    iniciarSesion.mockResolvedValue(respuestaLogin({ id: 1, nombre: 'Juan', correo: 'juan@gmail.com', esMenorDeEdad: false }))
     renderConRouter()
 
-    fireEvent.change(screen.getByPlaceholderText('Correo electrónico.'), { target: { value: 'juan@gmail.com' } })
-    fireEvent.change(screen.getByPlaceholderText('Escriba su contraseña.'), { target: { value: '12345678' } })
-    
-    fireEvent.click(screen.getByText('Ingresar Datos'))
+    await ingresarDatos('juan@gmail.com', '12345678')
 
     expect(screen.getByText('Inicio de sesión exitoso.')).toBeInTheDocument()
     expect(window.sessionStorage.setItem).toHaveBeenCalledWith(
       'sesion_activa',
-      JSON.stringify({ nombre: 'Juan', correo: 'juan@gmail.com' })
+      JSON.stringify({ nombre: 'Juan', correo: 'juan@gmail.com', accessToken: 'acc-123', refreshToken: 'ref-456' })
     )
 
     // Avanzamos los 600ms del setTimeout
@@ -119,16 +133,15 @@ describe('Componente Login', () => {
     expect(screen.getByText('juan@gmail.com')).toBeInTheDocument()
   })
 
-  it('con "recordarme" guarda el correo del usuario', () => {
-    validarCredenciales.mockReturnValue({ nombre: 'Juan', correo: 'juan@gmail.com', esMenorDeEdad: false })
+  it('con "recordarme" guarda la sesión y el correo en localStorage', async () => {
+    iniciarSesion.mockResolvedValue(respuestaLogin({ id: 1, nombre: 'Juan', correo: 'juan@gmail.com', esMenorDeEdad: false }))
     renderConRouter()
 
-    fireEvent.change(screen.getByPlaceholderText('Correo electrónico.'), { target: { value: 'juan@gmail.com' } })
-    fireEvent.change(screen.getByPlaceholderText('Escriba su contraseña.'), { target: { value: '12345678' } })
     fireEvent.click(screen.getByLabelText('Recordar inicio de sesión'))
-    fireEvent.click(screen.getByText('Ingresar Datos'))
+    await ingresarDatos('juan@gmail.com', '12345678')
 
     expect(window.localStorage.setItem).toHaveBeenCalledWith('sesion_correo_recordado', 'juan@gmail.com')
+    expect(window.localStorage.setItem).toHaveBeenCalledWith('sesion_activa', expect.stringContaining('acc-123'))
   })
 
   it('permite mostrar y ocultar la contraseña', () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { obtenerUsuarios, guardarUsuarios, capitalizarNombre, calcularEdad } from '../utils/Usuarios'
+import { capitalizarNombre, calcularEdad } from '../utils/Usuarios'
+import { registrarUsuario } from '../utils/Api'
 
 function Registro() {
   const navigate = useNavigate()
@@ -12,7 +13,7 @@ function Registro() {
   const [mostrar, setMostrar] = useState(false)
   const [mensaje, setMensaje] = useState({ texto: '', tipo: '' })
 
-  const registrar = () => {
+  const registrar = async () => {
     // Regla de espacios en la contraseña
     const passLimpia = contraseña.trim()
 
@@ -29,10 +30,6 @@ function Registro() {
     if (fecha === '') return setMensaje({ texto: 'Debe ingresar una fecha de nacimiento.', tipo: 'error' })
 
     const nombreFinal = capitalizarNombre(nombre)
-    const usuarios = obtenerUsuarios()
-    
-    if (usuarios.some((u) => u.nombre.toLowerCase() === nombreFinal.toLowerCase()))
-      return setMensaje({ texto: 'Ese nombre de usuario ya está en uso.', tipo: 'error' })
 
     const esMenorDeEdad = calcularEdad(fecha) < 18
     
@@ -41,10 +38,15 @@ function Registro() {
       return setMensaje({ texto: 'Usuarios menores de edad no pueden usar los servicios de esta página.', tipo: 'error' })
     }
 
-    guardarUsuarios([...usuarios, { nombre: nombreFinal, correo: correo.trim(), contraseña: passLimpia, esMenorDeEdad }])
-
-    setMensaje({ texto: 'Cuenta creada correctamente. Redirigiendo...', tipo: 'ok' })
-    setTimeout(() => navigate('/login'), 1200)
+    try {
+      await registrarUsuario({ nombre: nombreFinal, correo: correo.trim(), contrasena: passLimpia, fechaNacimiento: fecha })
+      // Y ahora lo que deberíamos cambiar, pero lo que honestamente me da mucha risa como para considerar hacerlo.
+      setMensaje({ texto: 'Cuenta creada correctamente. Redirigiendo...', tipo: 'ok' })
+      setTimeout(() => navigate('/login'), 1200)
+    } catch (e) {
+      setMensaje({ texto: e.message, tipo: 'error' })
+    }
+    
   }
 
   return (
