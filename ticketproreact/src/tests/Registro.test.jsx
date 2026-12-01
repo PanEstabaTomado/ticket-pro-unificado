@@ -3,7 +3,8 @@ import '@testing-library/jest-dom'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { BrowserRouter } from 'react-router-dom'
 import Registro from '../pages/Registro'
-import { obtenerUsuarios, guardarUsuarios, capitalizarNombre, calcularEdad } from '../utils/Usuarios'
+import { capitalizarNombre, calcularEdad } from '../utils/Usuarios'
+import { registrarUsuario } from '../utils/Api'
 
 // 1. Mock de react-router-dom usando Vitest
 const mockNavigate = vi.fn()
@@ -17,10 +18,13 @@ vi.mock('react-router-dom', async () => {
 
 // 2. Mock de utilidades usando Vitest
 vi.mock('../utils/Usuarios', () => ({
-  obtenerUsuarios: vi.fn(),
-  guardarUsuarios: vi.fn(),
   capitalizarNombre: vi.fn((nombre) => nombre), // Retorna el mismo valor para simplificar
   calcularEdad: vi.fn(),
+}))
+
+// 3. Mock de la API (así los tests no necesitan el backend encendido)
+vi.mock('../utils/Api', () => ({
+  registrarUsuario: vi.fn(),
 }))
 
 describe('Componente Registro', () => {
@@ -28,7 +32,7 @@ describe('Componente Registro', () => {
     vi.clearAllMocks()
     window.alert = vi.fn()
     vi.useFakeTimers()
-    obtenerUsuarios.mockReturnValue([]) // Por defecto, no hay usuarios registrados
+    registrarUsuario.mockResolvedValue({}) // Por defecto, el backend acepta el registro
   })
 
   afterEach(() => {
@@ -96,66 +100,76 @@ describe('Componente Registro', () => {
     expect(screen.getByText('Debe ingresar una fecha de nacimiento.')).toBeInTheDocument()
   })
 
-  it('muestra error si el nombre de usuario ya está en uso', () => {
-    obtenerUsuarios.mockReturnValue([{ nombre: 'Juan', correo: 'otro@gmail.com' }])
-    capitalizarNombre.mockReturnValue('Juan')
-    renderConRouter()
-    
-    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Juan' } })
+  // Completa el formulario y pulsa "Crear cuenta". Es async porque ahora se espera al backend.
+  const completarYEnviar = async ({ nombre, correo, fecha }) => {
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: nombre } })
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: '12345678' } })
     fireEvent.change(screen.getByLabelText('Confirmar Contraseña'), { target: { value: '12345678' } })
-    fireEvent.change(screen.getByLabelText(/Correo Electrónico/i), { target: { value: 'juan@gmail.com' } })
-    fireEvent.change(screen.getByLabelText(/Fecha de Nacimiento/i), { target: { value: '2000-01-01' } })
-    
-    fireEvent.click(screen.getByText('Crear cuenta'))
-    
+    fireEvent.change(screen.getByLabelText(/Correo Electrónico/i), { target: { value: correo } })
+    fireEvent.change(screen.getByLabelText(/Fecha de Nacimiento/i), { target: { value: fecha } })
+    await act(async () => {
+      fireEvent.click(screen.getByText('Crear cuenta'))
+    })
+  }
+
+  it('muestra el error del backend si el nombre de usuario ya está en uso', async () => {
+    capitalizarNombre.mockReturnValue('Juan')
+    calcularEdad.mockReturnValue(25)
+    registrarUsuario.mockRejectedValue(new Error('Ese nombre de usuario ya está en uso.'))
+    renderConRouter()
+
+    await completarYEnviar({ nombre: 'Juan', correo: 'juan@gmail.com', fecha: '2000-01-01' })
+
     expect(screen.getByText('Ese nombre de usuario ya está en uso.')).toBeInTheDocument()
+    expect(mockNavigate).not.toHaveBeenCalled()
   })
 
-  it('bloquea el registro con error en pantalla si es menor de edad', () => {
+  it('muestra un error si no se puede conectar con el servidor', async () => {
+    capitalizarNombre.mockReturnValue('Juan')
+    calcularEdad.mockReturnValue(25)
+    registrarUsuario.mockRejectedValue(new Error('No se pudo conectar con el servidor.'))
+    renderConRouter()
+
+    await completarYEnviar({ nombre: 'Juan', correo: 'juan@gmail.com', fecha: '2000-01-01' })
+
+    expect(screen.getByText('No se pudo conectar con el servidor.')).toBeInTheDocument()
+  })
+
+  it('bloquea el registro con error en pantalla si es menor de edad', async () => {
     capitalizarNombre.mockReturnValue('Pedro')
     calcularEdad.mockReturnValue(15) // Simulamos que tiene 15 años
     renderConRouter()
-    
-    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Pedro' } })
-    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: '12345678' } })
-    fireEvent.change(screen.getByLabelText('Confirmar Contraseña'), { target: { value: '12345678' } })
-    fireEvent.change(screen.getByLabelText(/Correo Electrónico/i), { target: { value: 'pedro@gmail.com' } })
-    fireEvent.change(screen.getByLabelText(/Fecha de Nacimiento/i), { target: { value: '2010-01-01' } })
-    
-    fireEvent.click(screen.getByText('Crear cuenta'))
-    
+
+    await completarYEnviar({ nombre: 'Pedro', correo: 'pedro@gmail.com', fecha: '2010-01-01' })
+
     expect(screen.getByText('Usuarios menores de edad no pueden usar los servicios de esta página.')).toBeInTheDocument()
     expect(window.alert).not.toHaveBeenCalled()
-    expect(guardarUsuarios).not.toHaveBeenCalled()
+    expect(registrarUsuario).not.toHaveBeenCalled()
   })
 
-  it('registra al usuario exitosamente y redirige', () => {
+  it('registra al usuario en el backend y redirige', async () => {
     capitalizarNombre.mockReturnValue('Maria')
     calcularEdad.mockReturnValue(25) // Mayor de edad
     renderConRouter()
-    
-    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Maria' } })
-    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: '12345678' } })
-    fireEvent.change(screen.getByLabelText('Confirmar Contraseña'), { target: { value: '12345678' } })
-    fireEvent.change(screen.getByLabelText(/Correo Electrónico/i), { target: { value: 'maria@gmail.com' } })
-    fireEvent.change(screen.getByLabelText(/Fecha de Nacimiento/i), { target: { value: '1998-01-01' } })
-    
-    fireEvent.click(screen.getByText('Crear cuenta'))
-    
-    // Verificamos que se guarda en "base de datos"
-    expect(guardarUsuarios).toHaveBeenCalledWith([
-      { nombre: 'Maria', correo: 'maria@gmail.com', contraseña: '12345678', esMenorDeEdad: false }
-    ])
-    
+
+    await completarYEnviar({ nombre: 'Maria', correo: 'maria@gmail.com', fecha: '1998-01-01' })
+
+    // Se envía al backend (la contraseña va como "contrasena", sin ñ)
+    expect(registrarUsuario).toHaveBeenCalledWith({
+      nombre: 'Maria',
+      correo: 'maria@gmail.com',
+      contrasena: '12345678',
+      fechaNacimiento: '1998-01-01',
+    })
+
     // Verificamos mensaje de éxito
     expect(screen.getByText('Cuenta creada correctamente. Redirigiendo...')).toBeInTheDocument()
-    
+
     // Avanzamos el tiempo para disparar el setTimeout de 1200ms
     act(() => {
       vi.advanceTimersByTime(1200)
     })
-    
+
     // Verificamos navegación
     expect(mockNavigate).toHaveBeenCalledWith('/login')
   })
