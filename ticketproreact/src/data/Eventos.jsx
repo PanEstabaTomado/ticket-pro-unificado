@@ -1,3 +1,5 @@
+const API_URL = 'http://localhost:8080/api/eventos'
+
 export const eventos = [
   {
     imagen: '/img/RockLegends.png',
@@ -39,7 +41,7 @@ export const eventos = [
       { id: 'seccion-201', nombre: 'Galería Alta', precioSeccion: 15000, capacidad: 300 },
     ],
   },
-    {
+  {
     id: 'evento-3',
     titulo: 'Noche Electrónica: Neon Pulse',
     imagen: '/img/neon-pulse.svg',
@@ -115,7 +117,7 @@ export const eventos = [
     fecha: '05 Diciembre de 2026',
     hora: '20:30',
     lugar: 'Centro Cultural GAM',
-    direccion: 'Av. Libertador Bernardo O\'Higgins 227, Santiago',
+    direccion: "Av. Libertador Bernardo O'Higgins 227, Santiago",
     precio: 25000,
     categoria: 'Música / Clásica',
     duracion: '2 horas',
@@ -136,8 +138,8 @@ export const eventos = [
     tipo: 'Festival',
     fecha: '12 Diciembre de 2026',
     hora: '12:00',
-    lugar: 'Parque O\'Higgins',
-    direccion: 'Parque O\'Higgins, Santiago',
+    lugar: "Parque O'Higgins",
+    direccion: "Parque O'Higgins, Santiago",
     precio: 10000,
     categoria: 'Festival / Gastronomía',
     duracion: '10 horas',
@@ -152,3 +154,28 @@ export const eventos = [
     ],
   },
 ]
+
+export async function fetchEventos() {
+  const res = await fetch(API_URL)
+  if (!res.ok) throw new Error('Error al cargar eventos desde el servidor')
+  return res.json()
+}
+
+export async function fetchEventoPorId(id) {
+  const res = await fetch(`${API_URL}/${id}`)
+  if (!res.ok) throw new Error('Evento no encontrado')
+  return res.json()
+}
+
+export async function comprarEntradas(items) {
+  const res = await fetch(`${API_URL}/comprar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(items),
+  })
+  if (!res.ok) {
+    const err = await res.text()
+    throw new Error(err || 'Error al procesar la compra en el servidor')
+  }
+  return res.json()
+}

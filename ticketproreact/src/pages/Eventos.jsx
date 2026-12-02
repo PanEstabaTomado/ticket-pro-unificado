@@ -1,12 +1,31 @@
+import { useEffect, useState } from 'react'
 import TarjetaEvento from '../components/TarjetaEvento'
-import { eventos } from '../data/Eventos'
+import { eventos as eventosRespaldo, fetchEventos } from '../data/Eventos'
 import { eventoFinalizado, inicioDelEvento } from '../utils/Fechas'
 
 const porFecha = (a, b) => (inicioDelEvento(a) ?? 0) - (inicioDelEvento(b) ?? 0)
 
 function Eventos() {
-  const disponibles = eventos.filter((e) => !eventoFinalizado(e)).sort(porFecha)
-  const finalizados = eventos.filter((e) => eventoFinalizado(e)).sort((a, b) => porFecha(b, a))
+  const [listaEventos, setListaEventos] = useState(eventosRespaldo)
+
+  useEffect(() => {
+    let activo = true
+    fetchEventos()
+      .then((data) => {
+        if (activo && Array.isArray(data) && data.length > 0) {
+          setListaEventos(data)
+        }
+      })
+      .catch(() => {
+        // Mantiene el catálogo de respaldo si el backend no está disponible
+      })
+    return () => {
+      activo = false
+    }
+  }, [])
+
+  const disponibles = listaEventos.filter((e) => !eventoFinalizado(e)).sort(porFecha)
+  const finalizados = listaEventos.filter((e) => eventoFinalizado(e)).sort((a, b) => porFecha(b, a))
 
   return (
     <main>
