@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useCarrito } from '../context/CarritoContext'
 import { useSesion } from '../utils/Sesion'
 import { registrarCompra } from '../utils/Compras'
+import { comprarEntradas } from '../data/Eventos'
 import AvisoSesion from '../components/AvisoSesion'
 
 function Carrito() {
@@ -9,8 +10,9 @@ function Carrito() {
   const sesion = useSesion()
   const [mostrarAviso, setMostrarAviso] = useState(false)
   const [error, setError] = useState('')
+  const [procesando, setProcesando] = useState(false)
 
-  const pagar = () => {
+  const pagar = async () => {
     // Sin sesión no se puede comprar: se muestra la tarjeta de aviso.
     if (!sesion) {
       setMostrarAviso(true)
@@ -21,10 +23,27 @@ function Carrito() {
       return
     }
     setError('')
-    // La compra queda en el "Historial de eventos" del usuario.
-    registrarCompra(sesion.correo, carrito)
-    alert('Compra realizada con éxito!')
-    vaciar()
+    setProcesando(true)
+
+    try {
+      const payload = carrito.map((item) => ({
+        idEvento: item.idEvento,
+        idSeccion: item.idSeccion,
+        nombreSeccion: item.nombreSeccion,
+        cantidad: item.cantidad,
+      }))
+
+      await comprarEntradas(payload)
+
+      // La compra queda en el "Historial de eventos" del usuario.
+      registrarCompra(sesion.correo, carrito)
+      alert('Compra realizada con éxito!')
+      vaciar()
+    } catch (err) {
+      setError(err.message || 'No se pudo completar la compra en el servidor.')
+    } finally {
+      setProcesando(false)
+    }
   }
 
   return (
@@ -56,7 +75,9 @@ function Carrito() {
           {!sesion && carrito.length > 0 && (
             <p className="ayuda">Debes iniciar sesión para poder pagar tus entradas.</p>
           )}
-          <button className="btn-primario" onClick={pagar}>Proceder al Pago</button>
+          <button className="btn-primario" onClick={pagar} disabled={procesando}>
+            {procesando ? 'Procesando...' : 'Proceder al Pago'}
+          </button>
           {error && <p role="alert" className="mensaje-error">{error}</p>}
         </div>
       </section>
