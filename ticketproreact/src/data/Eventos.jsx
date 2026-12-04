@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:8080/api/eventos'
+const API_URL = `${import.meta.env.VITE_API_EVENTOS}/api/eventos`
 
 export const eventos = [
   {
