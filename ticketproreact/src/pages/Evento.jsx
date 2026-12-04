@@ -6,6 +6,8 @@ import ResenasEvento from '../components/ResenasEvento'
 import { eventoFinalizado } from '../utils/Fechas'
 import { useSesion } from '../utils/Sesion'
 import AvisoSesion from '../components/AvisoSesion'
+import ImagenEvento from '../components/ImagenEvento'
+
 
 function Evento() {
   // 1. Todos los hooks van primero, siempre
@@ -101,10 +103,10 @@ function Evento() {
     <main>
       <section className="hero">
         <div className="hero-content">
-          <h1>Evento</h1>
+          <h1>{evento.titulo}</h1>
         </div>
-        <div className="imagen-portada placeholder">
-          <span id="imagen-evento"></span>
+        <div className="imagen-portada">
+          <ImagenEvento evento={evento} />
         </div>
       </section>
 
